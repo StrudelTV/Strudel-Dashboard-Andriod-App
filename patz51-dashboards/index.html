@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>patz51 · Dashboards</title>
+<meta name="theme-color" content="#0b0e14">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));}</script>
+<style>
+  :root { --bg:#0b0e14; --bg-2:#12161f; --bg-3:#1b2130; --line:#2a3346; --text:#d7dbe4; --dim:#8a94a8; --gold:#d4b46a; --purple:#7c5cff; --cyan:#22d3ee; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; min-height: 100dvh; background: radial-gradient(circle at 50% 40%, #1a2138 0%, #0b0e14 70%); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 4rem 1.5rem 3rem; text-align: center; }
+  h1 { color: var(--gold); font-size: 1.9rem; margin: 0 0 0.4rem; letter-spacing: 1px; }
+  .sub { color: var(--dim); margin: 0 0 2.5rem; font-size: 1rem; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; margin-top: 1rem; }
+  a.card {
+    display: block; padding: 1.8rem 1.4rem; border-radius: 14px;
+    background: var(--bg-2); border: 1px solid var(--line);
+    color: var(--text); text-decoration: none;
+    transition: transform 0.15s, border-color 0.2s, box-shadow 0.2s;
+    text-align: left;
+  }
+  a.card:hover, a.card:active { transform: translateY(-3px); border-color: var(--gold); box-shadow: 0 8px 30px rgba(0,0,0,0.4); }
+  .card .emoji { font-size: 2.4rem; display: block; margin-bottom: 0.6rem; }
+  .card h2 { margin: 0 0 0.3rem; font-size: 1.15rem; color: var(--gold); }
+  .card p { margin: 0; color: var(--dim); font-size: 0.9rem; line-height: 1.4; }
+  .foot { margin-top: 3rem; color: var(--dim); font-size: 0.78rem; }
+  .foot a { color: var(--gold); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🐾 patz51 · Command Center</h1>
+  <p class="sub">Deine persönlichen Dashboards — offline, in deiner Hand.</p>
+  <div class="grid">
+    <a class="card" href="life/">
+      <span class="emoji">📊</span>
+      <h2>Life Dashboard</h2>
+      <p>To-Dos, Habits, Focus-Timer, Kalender, Einnahmen. Dein Alltags-Cockpit.</p>
+    </a>
+    <a class="card" href="skill-tree/">
+      <span class="emoji">🌳</span>
+      <h2>Skill-Tree Dashboard</h2>
+      <p>Path-of-Exile-Style Leveling für dein reales Leben. XP, Nodes, Achievements.</p>
+    </a>
+  </div>
+  <p class="foot">📱 Zum Startbildschirm hinzufügen → verhält sich wie App.<br>
+     Fortschritt liegt lokal im Browser. Regelmäßig <b>exportieren</b>!</p>
+</div>
+</body>
+</html>

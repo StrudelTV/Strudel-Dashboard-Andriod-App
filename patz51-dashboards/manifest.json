@@ -1,0 +1,14 @@
+{
+  "name": "patz51 Dashboards",
+  "short_name": "patz51",
+  "description": "Life-Dashboard + Skill-Tree für patz51",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

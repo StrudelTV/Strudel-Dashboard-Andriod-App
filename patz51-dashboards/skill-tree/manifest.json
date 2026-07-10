@@ -1,0 +1,14 @@
+{
+  "name": "Life Skill Tree",
+  "short_name": "Skill Tree",
+  "description": "Path-of-Exile-Style Leveling für dein reales Leben",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0e14",
+  "theme_color": "#0b0e14",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

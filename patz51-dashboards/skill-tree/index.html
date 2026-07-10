@@ -1,0 +1,858 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Life Skill Tree — Leveling Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b0e14">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="apple-touch-icon" href="icon.svg">
+<script>if("serviceWorker" in navigator){window.addEventListener("load",()=>navigator.serviceWorker.register("../sw.js").catch(()=>{}));}</script>
+
+<style>
+  :root {
+    --bg: #0b0e14;
+    --bg-2: #12161f;
+    --bg-3: #1b2130;
+    --line: #2a3346;
+    --line-active: #4b5b78;
+    --text: #d7dbe4;
+    --text-dim: #8a94a8;
+    --gold: #d4b46a;
+    --gold-glow: #f0d68a;
+    --red: #d95555;
+    --blue: #4a90e2;
+    --green: #4caf82;
+    --orange: #e59642;
+    --purple: #9a7fd0;
+    --cyan: #4bc0c0;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; overflow: hidden; }
+  a { color: var(--gold); text-decoration: none; }
+
+  #app { display: grid; grid-template-rows: auto 1fr auto; height: 100vh; }
+
+  /* --- Header --- */
+  #header {
+    display: flex; align-items: center; gap: 1rem;
+    padding: 0.65rem 1rem;
+    background: linear-gradient(180deg, #14192a 0%, #0b0e14 100%);
+    border-bottom: 1px solid var(--line);
+    z-index: 10;
+  }
+  #char-badge {
+    display: flex; align-items: center; gap: 0.7rem;
+    padding: 0.35rem 0.9rem;
+    border: 1px solid var(--gold); border-radius: 999px;
+    background: rgba(212, 180, 106, 0.06);
+    font-weight: 600;
+  }
+  #char-badge .lvl {
+    color: var(--gold); font-size: 1.05rem;
+    text-shadow: 0 0 8px rgba(240, 214, 138, 0.55);
+  }
+  #char-badge .title { color: var(--text-dim); font-weight: 400; font-size: 0.85rem; }
+  #stats { display: flex; gap: 0.6rem; flex: 1; overflow-x: auto; }
+  #stats .chip {
+    background: var(--bg-3); border: 1px solid var(--line);
+    padding: 0.3rem 0.7rem; border-radius: 6px; white-space: nowrap;
+    font-size: 0.82rem; color: var(--text-dim);
+  }
+  #stats .chip b { color: var(--text); font-weight: 600; margin-left: 4px; }
+  #tabs { display: flex; gap: 0.35rem; }
+  #tabs button {
+    background: var(--bg-2); color: var(--text-dim); border: 1px solid var(--line);
+    padding: 0.4rem 0.85rem; border-radius: 6px; cursor: pointer; font-size: 0.85rem;
+    transition: all 0.15s;
+  }
+  #tabs button:hover { color: var(--text); border-color: var(--line-active); }
+  #tabs button.active {
+    color: var(--gold); border-color: var(--gold);
+    background: rgba(212, 180, 106, 0.08);
+  }
+  #tools { display: flex; gap: 0.35rem; }
+  #tools button {
+    background: transparent; color: var(--text-dim); border: 1px solid var(--line);
+    padding: 0.35rem 0.7rem; border-radius: 6px; cursor: pointer; font-size: 0.8rem;
+  }
+  #tools button:hover { color: var(--text); }
+
+  /* --- Main Area --- */
+  #main { position: relative; overflow: hidden; }
+  .view { position: absolute; inset: 0; overflow: auto; display: none; }
+  .view.active { display: block; }
+
+  /* --- Skill-Tree View (SVG) --- */
+  #view-tree { display: none; overflow: hidden; }
+  #view-tree.active { display: flex; }
+  #tree-wrap { flex: 1; position: relative; overflow: hidden; background:
+    radial-gradient(circle at 50% 50%, #1a2138 0%, #0b0e14 70%);
+  }
+  #tree-svg { width: 100%; height: 100%; cursor: grab; user-select: none; }
+  #tree-svg.dragging { cursor: grabbing; }
+  .link { stroke: var(--line); stroke-width: 2; fill: none; }
+  .link.can-unlock { stroke: var(--line-active); stroke-dasharray: 4 4; }
+  .link.unlocked { stroke: var(--gold); stroke-width: 2.5; filter: drop-shadow(0 0 3px rgba(240, 214, 138, 0.4)); }
+  .node { cursor: pointer; }
+  .node circle.ring { fill: var(--bg-3); stroke: var(--line); stroke-width: 2; transition: all 0.2s; }
+  .node.can-unlock circle.ring { stroke: var(--line-active); stroke-dasharray: 4 3; }
+  .node.unlocked circle.ring { fill: var(--tree-color, var(--gold)); stroke: var(--gold); filter: drop-shadow(0 0 6px rgba(240, 214, 138, 0.4)); }
+  .node.notable circle.ring { stroke-width: 3; }
+  .node.keystone circle.ring { stroke-width: 4; }
+  .node text.icon { font-size: 20px; text-anchor: middle; dominant-baseline: central; fill: var(--text-dim); pointer-events: none; }
+  .node.unlocked text.icon { fill: #0b0e14; }
+  .node text.lbl { font-size: 12px; text-anchor: middle; fill: var(--text-dim); pointer-events: none; }
+  .node.unlocked text.lbl { fill: var(--gold); font-weight: 600; }
+  .node:hover circle.ring { stroke: var(--gold-glow); }
+  .cluster-title { fill: var(--text-dim); font-size: 22px; font-weight: 600; text-anchor: middle; opacity: 0.5; letter-spacing: 2px; text-transform: uppercase; pointer-events: none; }
+  .cluster-lvl { fill: var(--gold); font-size: 14px; text-anchor: middle; opacity: 0.85; pointer-events: none; }
+  #zoom-controls { position: absolute; bottom: 1rem; right: 1rem; display: flex; flex-direction: column; gap: 0.3rem; z-index: 5; }
+  #zoom-controls button { width: 34px; height: 34px; border-radius: 6px; background: var(--bg-3); border: 1px solid var(--line); color: var(--text); cursor: pointer; font-size: 1rem; }
+  #zoom-controls button:hover { border-color: var(--gold); }
+
+  /* --- Sidebar (Node Details) --- */
+  #sidebar {
+    width: 340px; background: var(--bg-2); border-left: 1px solid var(--line);
+    padding: 1rem; overflow-y: auto; display: flex; flex-direction: column; gap: 0.9rem;
+  }
+  #sidebar h2 { margin: 0; font-size: 1.05rem; color: var(--text); }
+  #sidebar .node-type { color: var(--text-dim); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 1.5px; }
+  #sidebar .node-tree { display: inline-block; padding: 0.15rem 0.5rem; border-radius: 4px; font-size: 0.75rem; margin-top: 0.3rem; background: var(--bg-3); }
+  #sidebar .desc { color: var(--text-dim); font-size: 0.9rem; line-height: 1.5; }
+  #sidebar .progress-wrap { background: var(--bg-3); border-radius: 6px; overflow: hidden; height: 12px; border: 1px solid var(--line); }
+  #sidebar .progress-bar { height: 100%; background: linear-gradient(90deg, var(--gold), var(--gold-glow)); width: 0%; transition: width 0.3s; }
+  #sidebar .stat-row { display: flex; justify-content: space-between; font-size: 0.85rem; }
+  #sidebar .stat-row span:first-child { color: var(--text-dim); }
+  #sidebar .req-list, #sidebar .unlocks-list { list-style: none; padding: 0; margin: 0; font-size: 0.85rem; }
+  #sidebar .req-list li, #sidebar .unlocks-list li { padding: 0.2rem 0; color: var(--text-dim); }
+  #sidebar .req-list li.ok::before { content: "✓ "; color: var(--green); }
+  #sidebar .req-list li.miss::before { content: "✗ "; color: var(--danger); }
+  #sidebar .actions { display: flex; flex-direction: column; gap: 0.4rem; }
+  #sidebar button {
+    background: var(--bg-3); color: var(--text); border: 1px solid var(--line);
+    padding: 0.55rem; border-radius: 6px; cursor: pointer; font-size: 0.9rem;
+  }
+  #sidebar button.primary { background: var(--gold); color: #0b0e14; border-color: var(--gold); font-weight: 600; }
+  #sidebar button.primary:hover { background: var(--gold-glow); }
+  #sidebar button:disabled { opacity: 0.4; cursor: not-allowed; }
+  #sidebar .xp-input { display: flex; gap: 0.3rem; }
+  #sidebar .xp-input input { flex: 1; padding: 0.5rem; background: var(--bg-3); border: 1px solid var(--line); border-radius: 6px; color: var(--text); }
+  #sidebar h3 { font-size: 0.85rem; color: var(--gold); text-transform: uppercase; letter-spacing: 1px; margin: 0.4rem 0 0.2rem; }
+
+  /* --- Activities View --- */
+  #view-activities { padding: 1.5rem; overflow-y: auto; }
+  .card { background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  .card h2 { margin: 0 0 0.7rem; color: var(--gold); font-size: 1rem; text-transform: uppercase; letter-spacing: 1px; }
+  #log-form { display: grid; grid-template-columns: 2fr 1fr 2fr auto; gap: 0.5rem; align-items: end; }
+  #log-form select, #log-form input {
+    padding: 0.5rem; background: var(--bg-3); border: 1px solid var(--line); border-radius: 6px; color: var(--text);
+  }
+  #log-form button { padding: 0.55rem 1rem; background: var(--gold); color: #0b0e14; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  #log-list { list-style: none; padding: 0; margin: 0; max-height: 400px; overflow-y: auto; }
+  #log-list li { padding: 0.55rem 0.7rem; border-bottom: 1px solid var(--line); font-size: 0.88rem; display: flex; justify-content: space-between; gap: 0.5rem; }
+  #log-list li:last-child { border-bottom: none; }
+  #log-list li .when { color: var(--text-dim); font-size: 0.75rem; white-space: nowrap; }
+  #log-list li .xp { color: var(--gold); font-weight: 600; white-space: nowrap; }
+
+  /* --- Achievements View --- */
+  #view-achievements { padding: 1.5rem; overflow-y: auto; }
+  #achievement-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 0.7rem; }
+  .achievement { background: var(--bg-2); border: 1px solid var(--line); border-radius: 8px; padding: 0.9rem; opacity: 0.55; }
+  .achievement.done { opacity: 1; border-color: var(--gold); background: rgba(212, 180, 106, 0.05); }
+  .achievement.hidden { opacity: 0.25; }
+  .achievement h3 { margin: 0 0 0.3rem; font-size: 0.95rem; color: var(--gold); }
+  .achievement.hidden:not(.done) h3::before { content: "??? "; }
+  .achievement.hidden:not(.done) h3 { color: var(--text-dim); }
+  .achievement p { margin: 0.2rem 0; color: var(--text-dim); font-size: 0.82rem; }
+  .achievement .bonus { color: var(--gold); font-size: 0.78rem; margin-top: 0.4rem; }
+
+  /* --- Info View --- */
+  #view-info { padding: 1.5rem 2rem; overflow-y: auto; max-width: 900px; margin: 0 auto; }
+  #view-info h1 { color: var(--gold); border-bottom: 1px solid var(--line); padding-bottom: 0.5rem; }
+  #view-info h2 { color: var(--gold-glow); margin-top: 2rem; }
+  #view-info h3 { color: var(--text); }
+  #view-info p, #view-info li { color: var(--text-dim); line-height: 1.65; }
+  #view-info code { background: var(--bg-3); padding: 0.1rem 0.4rem; border-radius: 3px; color: var(--gold); font-size: 0.88em; }
+  #view-info blockquote { border-left: 3px solid var(--gold); margin: 1rem 0; padding: 0.5rem 1rem; background: var(--bg-2); color: var(--text); }
+
+  /* --- Footer --- */
+  #footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0.4rem 1rem; background: var(--bg-2); border-top: 1px solid var(--line);
+    font-size: 0.78rem; color: var(--text-dim);
+  }
+
+  /* --- Toast --- */
+  #toast {
+    position: fixed; bottom: 3rem; left: 50%; transform: translateX(-50%);
+    background: var(--gold); color: #0b0e14; padding: 0.7rem 1.2rem; border-radius: 8px;
+    font-weight: 600; opacity: 0; transition: opacity 0.3s; pointer-events: none;
+    box-shadow: 0 0 20px rgba(240, 214, 138, 0.6);
+    z-index: 100;
+  }
+  #toast.show { opacity: 1; }
+
+  /* Skill-Tree layout container */
+  .tree-view { display: flex; height: 100%; }
+  .empty-hint { color: var(--text-dim); padding: 1rem; text-align: center; font-style: italic; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- HEADER -->
+  <div id="header">
+    <div id="char-badge">
+      <span class="lvl" id="char-lvl">Lv. 1</span>
+      <span class="title" id="char-title">Novice</span>
+    </div>
+    <div id="stats">
+      <div class="chip">Total XP <b id="stat-xp">0</b></div>
+      <div class="chip">Freigeschaltet <b id="stat-nodes">0</b></div>
+      <div class="chip">Achievements <b id="stat-ach">0</b></div>
+      <div class="chip">Streak-Log <b id="stat-log">0</b></div>
+    </div>
+    <div id="tabs">
+      <button class="tab-btn active" data-view="tree">🌳 Skill-Tree</button>
+      <button class="tab-btn" data-view="activities">📝 Log</button>
+      <button class="tab-btn" data-view="achievements">🏆 Erfolge</button>
+      <button class="tab-btn" data-view="info">ℹ️ Anleitung</button>
+    </div>
+    <div id="tools">
+      <button id="btn-export" title="Fortschritt exportieren">⤓ Export</button>
+      <button id="btn-import" title="Fortschritt importieren">⤒ Import</button>
+      <button id="btn-reset" title="Alles zurücksetzen">↺ Reset</button>
+      <input type="file" id="import-file" accept="application/json" style="display:none">
+    </div>
+  </div>
+
+  <!-- MAIN -->
+  <div id="main">
+    <!-- TREE VIEW -->
+    <div id="view-tree" class="view active">
+      <div class="tree-view">
+        <div id="tree-wrap">
+          <svg id="tree-svg" viewBox="0 0 4200 2600" preserveAspectRatio="xMidYMid meet">
+            <g id="tree-content"></g>
+          </svg>
+          <div id="zoom-controls">
+            <button id="zoom-in">＋</button>
+            <button id="zoom-out">－</button>
+            <button id="zoom-reset" title="Ansicht zurücksetzen">⌂</button>
+          </div>
+        </div>
+        <div id="sidebar">
+          <div id="sidebar-content">
+            <p class="empty-hint">👈 Klick auf einen Node im Skill-Tree, um Details, Voraussetzungen und Fortschritt zu sehen.</p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ACTIVITIES VIEW -->
+    <div id="view-activities" class="view">
+      <div class="card">
+        <h2>Aktivität loggen</h2>
+        <form id="log-form">
+          <select id="log-node" required>
+            <option value="">– Node wählen –</option>
+          </select>
+          <input type="number" id="log-xp" placeholder="XP" min="1" value="10" required>
+          <input type="text" id="log-note" placeholder="Notiz (optional)">
+          <button type="submit">+ Loggen</button>
+        </form>
+        <p style="color: var(--text-dim); font-size: 0.82rem; margin-top: 0.6rem;">
+          Tipp: XP-Vorschlag pro Aktivität — kleine Aufgabe = 5–10 XP, mittlere = 20–30, große = 50+. Weitere Details siehe „Anleitung".
+        </p>
+      </div>
+      <div class="card">
+        <h2>Log-Verlauf</h2>
+        <ul id="log-list"><li class="empty-hint">Noch keine Einträge.</li></ul>
+      </div>
+    </div>
+
+    <!-- ACHIEVEMENTS VIEW -->
+    <div id="view-achievements" class="view">
+      <h2 style="color: var(--gold); margin-top: 0.2rem;">🏆 Achievements</h2>
+      <p style="color: var(--text-dim);">Einige Erfolge sind versteckt und werden erst sichtbar, wenn du sie freischaltest.</p>
+      <div id="achievement-grid"></div>
+    </div>
+
+    <!-- INFO VIEW -->
+    <div id="view-info" class="view">
+      <h1>Life Skill Tree — So funktioniert dein System</h1>
+      <blockquote>
+        Statt Ziele zu vergessen, machst du dein Leben zu einem RPG.
+        Jede reale Aktivität wird XP, jeder Fortschritt schaltet neue Fähigkeiten frei.
+      </blockquote>
+
+      <h2>Das Grundprinzip</h2>
+      <p>Dein Charakter (du) hat ein <b>Overall Level</b>, das sich aus deiner gesamten XP über alle Bäume summiert. Jeder Baum hat außerdem sein eigenes Level, sodass du sehen kannst, wo du gerade stark investierst.</p>
+
+      <h2>Node-Typen</h2>
+      <ul>
+        <li><b>Small Node</b> — kleiner Schritt (z. B. „5 km laufen"). Wenig XP-Bedarf, kleines Bonus-Feature.</li>
+        <li><b>Notable Node</b> — Meilenstein (z. B. „Erster Halbmarathon"). Braucht mehr XP, ist deutlich größer im Effekt und gibt spürbar mehr Prestige.</li>
+        <li><b>Keystone Node</b> — transformativer Meilenstein (z. B. „Ultra-Marathon-Vorbereitung"). Braucht die vorigen Nodes und viel XP, ist Zeichen für ernsthaftes Commitment in diesem Baum.</li>
+      </ul>
+
+      <h2>Freischalten</h2>
+      <ol>
+        <li>Ein Node wird <i>freischaltbar</i>, sobald alle <b>Prerequisites</b> unlocked sind (im Sidebar mit ✓ markiert).</li>
+        <li>Du sammelst über den <b>Log</b>-Tab XP für diesen Node.</li>
+        <li>Sobald der XP-Bedarf gedeckt ist, klickst du im Sidebar auf <b>„Freischalten"</b>. Der Node leuchtet auf, verbindet sich mit seinen Kindern und du bekommst evtl. ein Achievement dazu.</li>
+      </ol>
+
+      <h2>XP vergeben — meine Empfehlung</h2>
+      <ul>
+        <li><b>Tägliches Miniformat</b> (z. B. 10 Push-ups, 3 km locker): <b>5–10 XP</b></li>
+        <li><b>Klare Trainingseinheit</b> (z. B. 10 km Lauf, 1 Stunde Premiere-Cut): <b>20–30 XP</b></li>
+        <li><b>Großer Wurf</b> (z. B. Halbmarathon, fertiges Video mit Grading): <b>50–100 XP</b></li>
+        <li><b>Milestone-Event</b> (z. B. erster Marathon, eigener OpenClaw-Skill live): <b>150–300 XP</b></li>
+      </ul>
+      <p>Die genauen Zahlen darfst du gerne anpassen — wichtig ist Konsistenz. Belüge dich nicht selbst; XP ohne Substanz macht das System kaputt.</p>
+
+      <h2>Achievements</h2>
+      <p>Erfolge triggern automatisch, wenn ihre Bedingung erfüllt ist. Manche geben <b>Bonus-XP</b>, andere schenken dir einen <b>Titel</b> (siehe Header). Ein paar sind versteckt — du entdeckst sie durch Fortschritt.</p>
+
+      <h2>Speicherung & Backup</h2>
+      <p>Dein Fortschritt liegt im <code>localStorage</code> deines Browsers. Nutze die Buttons rechts oben:</p>
+      <ul>
+        <li><b>Export</b> — JSON-Datei runterladen (regelmäßig sichern!)</li>
+        <li><b>Import</b> — Zustand aus JSON wiederherstellen</li>
+        <li><b>Reset</b> — Alles zurück auf Anfang (sicherheitsabfrage)</li>
+      </ul>
+
+      <h2>Erweitern</h2>
+      <p>Alle Bäume, Nodes und Achievements liegen als reines JSON im <code>&lt;script id="tree-data"&gt;</code>-Block ganz unten in dieser Datei. Neue Nodes hinzufügen ist so einfach wie:</p>
+      <pre style="background: var(--bg-2); padding: 0.8rem; border-radius: 6px; overflow-x: auto; color: var(--text);">
+{
+  "id": "run-100km",
+  "tree": "endurance-run",
+  "type": "notable",
+  "label": "100km Ultra",
+  "icon": "🥇",
+  "desc": "Ein Ultra-Marathon über 100 km.",
+  "xpNeeded": 300,
+  "requires": ["run-marathon"],
+  "x": 1200, "y": 200
+}</pre>
+      <p>Genauso funktioniert das Hinzufügen neuer Bäume (siehe <code>trees</code>-Array) und neuer Achievements (siehe <code>achievements</code>-Array). Open_Claw hilft dir beim Erweitern.</p>
+
+      <h2>Farbcode</h2>
+      <ul>
+        <li>🟥 <b>Rot</b> — Endurance / Fitness / Ausdauer</li>
+        <li>🟧 <b>Orange</b> — Strength / Körperkraft</li>
+        <li>🟦 <b>Blau</b> — Creative / Media / Editing</li>
+        <li>🟩 <b>Grün</b> — AI / OpenClaw / Wissen</li>
+        <li>🟪 <b>Lila</b> — Meta / Produktivität / Mindset</li>
+      </ul>
+
+      <h2>Integration mit dem Life-Dashboard</h2>
+      <p>Dieses Dashboard ist eigenständig, aber komplementär zu deinem <b>Life-Dashboard</b>. Konkreter Workflow:</p>
+      <ul>
+        <li>To-Dos & Habits im Life-Dashboard erfassen und abhaken.</li>
+        <li>Nach jedem größeren Erfolg (z. B. abgeschlossene Focus-Session, gemeisterter Habit-Streak) hier im Log-Tab XP auf den passenden Node buchen.</li>
+        <li>Beide Files am selben Ort speichern (<code>OpenClaw-Projekte/Tools-und-Dashboards/</code>) und regelmäßig exportieren.</li>
+      </ul>
+
+      <h2>Tastatur & Bedienung</h2>
+      <ul>
+        <li><b>Ziehen</b> im Tree — Ansicht bewegen</li>
+        <li><b>Mausrad</b> — Zoom rein/raus</li>
+        <li><b>Klick auf Node</b> — Details im Sidebar öffnen</li>
+        <li><b>+/-/⌂ Buttons</b> — Zoom-Steuerung</li>
+      </ul>
+    </div>
+  </div>
+
+  <!-- FOOTER -->
+  <div id="footer">
+    <span>Life Skill Tree · v1.0 · offline-first · für <b style="color: var(--gold);">patz51</b></span>
+    <span id="footer-status">bereit</span>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<!-- === DATA === -->
+<script id="tree-data" type="application/json">
+{
+  "trees": [
+    { "id": "endurance-run",     "name": "Running",     "color": "#d95555", "cx": 800,  "cy": 500  },
+    { "id": "endurance-cycle",   "name": "Cycling",     "color": "#e57676", "cx": 800,  "cy": 2000 },
+    { "id": "strength",          "name": "Strength",    "color": "#e59642", "cx": 500,  "cy": 1250 },
+    { "id": "creative-premiere", "name": "Premiere",    "color": "#4a90e2", "cx": 3400, "cy": 500  },
+    { "id": "creative-photoshop","name": "Photoshop",   "color": "#6faee0", "cx": 3400, "cy": 2000 },
+    { "id": "ai-mastery",        "name": "AI Mastery",  "color": "#4caf82", "cx": 3700, "cy": 1250 },
+    { "id": "meta",              "name": "Meta / Mind", "color": "#9a7fd0", "cx": 2100, "cy": 1250 }
+  ],
+  "nodes": [
+    { "id": "core",              "tree": "meta",              "type": "keystone", "label": "Charakter",         "icon": "⚔️", "desc": "Der Kern. Von hier startest du.", "xpNeeded": 0,   "requires": [], "unlockedByDefault": true, "x": 2100, "y": 1250 },
+
+    { "id": "run-start",         "tree": "endurance-run",     "type": "small",    "label": "Starte laufen",     "icon": "👟", "desc": "3x pro Woche regelmäßig laufen.", "xpNeeded": 20,  "requires": ["core"],           "x": 1500, "y": 900  },
+    { "id": "run-5k",            "tree": "endurance-run",     "type": "small",    "label": "5 km",              "icon": "🏃", "desc": "5 km am Stück laufen können.",    "xpNeeded": 40,  "requires": ["run-start"],      "x": 1250, "y": 780  },
+    { "id": "run-10k",           "tree": "endurance-run",     "type": "small",    "label": "10 km",             "icon": "🏃", "desc": "10 km locker durchhalten.",       "xpNeeded": 70,  "requires": ["run-5k"],         "x": 1050, "y": 660  },
+    { "id": "run-15k",           "tree": "endurance-run",     "type": "small",    "label": "15 km",             "icon": "🏃", "desc": "15 km auf soliderem Niveau.",     "xpNeeded": 100, "requires": ["run-10k"],        "x": 900,  "y": 540  },
+    { "id": "run-half",          "tree": "endurance-run",     "type": "notable",  "label": "Halbmarathon",      "icon": "🥉", "desc": "Erster Halbmarathon absolviert.", "xpNeeded": 180, "requires": ["run-15k"],        "x": 750,  "y": 420  },
+    { "id": "run-technique",     "tree": "endurance-run",     "type": "small",    "label": "Technik & Effizienz","icon": "🎯", "desc": "Laufstil bewusst verbessern.",   "xpNeeded": 80,  "requires": ["run-10k"],        "x": 850,  "y": 780  },
+    { "id": "run-prevent",       "tree": "endurance-run",     "type": "small",    "label": "Verletzungsprävention","icon":"🛡️","desc":"Regelmäßig mobilisieren & dehnen.","xpNeeded": 60,  "requires": ["run-start"],      "x": 1300, "y": 1000 },
+    { "id": "run-marathon",      "tree": "endurance-run",     "type": "notable",  "label": "Marathon",          "icon": "🥈", "desc": "Ein voller Marathon geschafft.",  "xpNeeded": 280, "requires": ["run-half","run-technique"],"x": 600, "y": 320  },
+    { "id": "run-trail",         "tree": "endurance-run",     "type": "small",    "label": "Trail-Running",     "icon": "⛰️", "desc": "Auf Trails / Waldwegen unterwegs.","xpNeeded":100, "requires": ["run-half"],       "x": 500,  "y": 500  },
+    { "id": "run-mountain",      "tree": "endurance-run",     "type": "notable",  "label": "Bergläufe",         "icon": "🏔️", "desc": "Höhenmeter kein Problem mehr.",   "xpNeeded": 150, "requires": ["run-trail"],      "x": 400,  "y": 380  },
+    { "id": "run-ultra",         "tree": "endurance-run",     "type": "keystone", "label": "Ultra-Vorbereitung","icon": "🥇", "desc": "Trainingsplan für einen Ultra.", "xpNeeded": 500, "requires": ["run-marathon","run-mountain"],"x": 300,"y": 200 },
+
+    { "id": "cycle-start",       "tree": "endurance-cycle",   "type": "small",    "label": "Aufs Rad steigen",  "icon": "🚴", "desc": "1x/Woche Rad fahren als Fixpunkt.","xpNeeded": 20, "requires": ["core"],           "x": 1500, "y": 1600 },
+    { "id": "cycle-30k",         "tree": "endurance-cycle",   "type": "small",    "label": "30 km Tour",        "icon": "🚴", "desc": "30 km flott durchradeln.",        "xpNeeded": 50,  "requires": ["cycle-start"],    "x": 1300, "y": 1700 },
+    { "id": "cycle-100k",        "tree": "endurance-cycle",   "type": "notable",  "label": "100 km Tour",       "icon": "🏆", "desc": "Erste 100 km-Tour geschafft.",   "xpNeeded": 150, "requires": ["cycle-30k"],      "x": 1100, "y": 1800 },
+    { "id": "cycle-technique",   "tree": "endurance-cycle",   "type": "small",    "label": "Rad-Technik",       "icon": "⚙️", "desc": "Effizientes Fahren, Wartung, Kadenz.","xpNeeded": 60, "requires": ["cycle-start"],  "x": 1350, "y": 1900 },
+    { "id": "cycle-climb",       "tree": "endurance-cycle",   "type": "notable",  "label": "Bergpass",          "icon": "⛰️", "desc": "Einen Alpenpass bezwungen.",      "xpNeeded": 220, "requires": ["cycle-100k","cycle-technique"],"x":900,"y":2000},
+    { "id": "cycle-multiday",    "tree": "endurance-cycle",   "type": "keystone", "label": "Mehrtagestour",     "icon": "🎒", "desc": "Mehrtägige Bikepacking-Tour.",   "xpNeeded": 400, "requires": ["cycle-climb"],    "x": 700,  "y": 2100 },
+
+    { "id": "str-start",         "tree": "strength",          "type": "small",    "label": "Regelmäßig trainieren","icon":"💪","desc": "3x/Woche Körpergewicht.",         "xpNeeded": 20,  "requires": ["core"],           "x": 1600, "y": 1300 },
+    { "id": "str-pushup20",      "tree": "strength",          "type": "small",    "label": "20 Push-ups",       "icon": "🔽", "desc": "20 saubere Push-ups am Stück.",  "xpNeeded": 40,  "requires": ["str-start"],      "x": 1400, "y": 1200 },
+    { "id": "str-pushup50",      "tree": "strength",          "type": "notable",  "label": "50 Push-ups",       "icon": "🔽", "desc": "50 am Stück – bewiesene Form.",  "xpNeeded": 100, "requires": ["str-pushup20"],   "x": 1200, "y": 1150 },
+    { "id": "str-variations",    "tree": "strength",          "type": "small",    "label": "Push-up-Varianten", "icon": "🌀", "desc": "Diamond, Archer, Pike, One-Arm-Prep.","xpNeeded": 90, "requires": ["str-pushup50"], "x": 1000, "y": 1200 },
+    { "id": "str-pullup",        "tree": "strength",          "type": "notable",  "label": "Pull-up Meilenstein","icon":"🎯", "desc": "10 saubere Pull-ups am Stück.",  "xpNeeded": 150, "requires": ["str-start"],      "x": 1300, "y": 1400 },
+    { "id": "str-core",          "tree": "strength",          "type": "small",    "label": "Core-Routine",      "icon": "🧱", "desc": "Regelmäßiges Rumpftraining.",    "xpNeeded": 50,  "requires": ["str-start"],      "x": 1550, "y": 1500 },
+    { "id": "str-challenge",     "tree": "strength",          "type": "keystone", "label": "100 Push-ups Streak","icon":"🏅","desc": "30 Tage in Folge Push-up-Challenge gemeistert.","xpNeeded":300,"requires":["str-pushup50","str-core"],"x":900,"y":1350},
+
+    { "id": "prem-start",        "tree": "creative-premiere", "type": "small",    "label": "Basics & Timeline", "icon": "🎬", "desc": "Cuts, Trims, Rendering ohne Hilfe.","xpNeeded": 30, "requires": ["core"],           "x": 2700, "y": 900  },
+    { "id": "prem-subtitles",    "tree": "creative-premiere", "type": "small",    "label": "Untertitel",        "icon": "💬", "desc": "Manuell + Auto-Captions sicher.","xpNeeded": 40,  "requires": ["prem-start"],     "x": 2900, "y": 780  },
+    { "id": "prem-overlays",     "tree": "creative-premiere", "type": "small",    "label": "Overlays & Grafik", "icon": "🖼️", "desc": "Titel, Grafiken, einfache Motion.","xpNeeded": 50, "requires": ["prem-start"],     "x": 3050, "y": 950  },
+    { "id": "prem-color",        "tree": "creative-premiere", "type": "small",    "label": "Farbkorrektur Basics","icon":"🎨", "desc": "Lumetri für Grundlook & Fehler-Fix.","xpNeeded": 60, "requires": ["prem-start"],     "x": 3200, "y": 800  },
+    { "id": "prem-speed",        "tree": "creative-premiere", "type": "notable",  "label": "Schnelligkeit",     "icon": "⚡", "desc": "Shortcuts, Presets, Templates: 2× so schnell.","xpNeeded": 120, "requires": ["prem-subtitles","prem-overlays"], "x": 3100, "y": 650 },
+    { "id": "prem-motion",       "tree": "creative-premiere", "type": "notable",  "label": "Motion Graphics",   "icon": "🎥", "desc": "Eigene Animationen im Premiere.", "xpNeeded": 150, "requires": ["prem-overlays"],  "x": 3300, "y": 500  },
+    { "id": "prem-audio",        "tree": "creative-premiere", "type": "notable",  "label": "Audio-Design",      "icon": "🎧", "desc": "Sauberes Audio, Mixing, Ducking.","xpNeeded": 130, "requires": ["prem-start"],     "x": 2600, "y": 700  },
+    { "id": "prem-grading",      "tree": "creative-premiere", "type": "notable",  "label": "Advanced Grading",  "icon": "🌈", "desc": "Look-Development mit Nodes/LUTs.","xpNeeded": 180, "requires": ["prem-color"],     "x": 3500, "y": 700  },
+    { "id": "prem-ae",           "tree": "creative-premiere", "type": "small",    "label": "After Effects Bridge","icon":"🔗","desc": "Dynamic Link & Comps ins Premiere.","xpNeeded":100,"requires": ["prem-motion"],   "x": 3450, "y": 400  },
+    { "id": "prem-master",       "tree": "creative-premiere", "type": "keystone", "label": "Premiere Master",   "icon": "🎯", "desc": "Eigene Presets, Templates, Workflows.","xpNeeded":400,"requires":["prem-speed","prem-grading","prem-audio"],"x":3200,"y":300 },
+
+    { "id": "ps-start",          "tree": "creative-photoshop","type": "small",    "label": "Photoshop Basics",  "icon": "🖌️", "desc": "Layer, Masken, Auswahl sicher.",  "xpNeeded": 30,  "requires": ["core"],           "x": 2700, "y": 1600 },
+    { "id": "ps-retouch",        "tree": "creative-photoshop","type": "small",    "label": "Retusche",          "icon": "✨", "desc": "Frequency Separation, Dodge & Burn.","xpNeeded":80, "requires": ["ps-start"],       "x": 2900, "y": 1700 },
+    { "id": "ps-comp",           "tree": "creative-photoshop","type": "notable",  "label": "Compositing",       "icon": "🖼️", "desc": "Mehrere Bilder sauber vereinen.", "xpNeeded": 150, "requires": ["ps-retouch"],     "x": 3100, "y": 1750 },
+    { "id": "ps-color",          "tree": "creative-photoshop","type": "small",    "label": "Farbtheorie",       "icon": "🎨", "desc": "Curves, LUTs, Look-Anpassung.",   "xpNeeded": 60,  "requires": ["ps-start"],       "x": 3050, "y": 1900 },
+    { "id": "ps-actions",        "tree": "creative-photoshop","type": "notable",  "label": "Actions & Presets", "icon": "⚙️", "desc": "Eigene Automatisierungen bauen.",  "xpNeeded": 140, "requires": ["ps-comp"],        "x": 3350, "y": 1600 },
+    { "id": "ps-master",         "tree": "creative-photoshop","type": "keystone", "label": "PS Master-Workflow","icon": "🏆", "desc": "Eigener Workflow von RAW bis Export.","xpNeeded":350,"requires":["ps-actions","ps-color"],"x":3500,"y":1800 },
+
+    { "id": "ai-oc-start",       "tree": "ai-mastery",        "type": "small",    "label": "OpenClaw kennen",   "icon": "🐾", "desc": "TUI & Basis-Befehle sicher.",     "xpNeeded": 20,  "requires": ["core"],           "x": 2900, "y": 1250 },
+    { "id": "ai-skills-use",     "tree": "ai-mastery",        "type": "small",    "label": "Skill-System nutzen","icon":"🛠️", "desc": "Skills installieren, aktivieren.", "xpNeeded": 40,  "requires": ["ai-oc-start"],    "x": 3100, "y": 1150 },
+    { "id": "ai-skill-create",   "tree": "ai-mastery",        "type": "notable",  "label": "Eigener Skill",     "icon": "🧩", "desc": "Ersten eigenen Skill via skill-creator gebaut.","xpNeeded":150,"requires":["ai-skills-use"], "x": 3300, "y": 1050 },
+    { "id": "ai-self-improve",   "tree": "ai-mastery",        "type": "notable",  "label": "Self-Improving Agent","icon":"🧠","desc": "Self-Improving-Agent eingerichtet & aktiv.","xpNeeded":120,"requires":["ai-skills-use"],"x":3450,"y":1250},
+    { "id": "ai-memory",         "tree": "ai-mastery",        "type": "small",    "label": "Memory & Hooks",    "icon": "📚", "desc": "MEMORY.md pflegen, Hooks nutzen.","xpNeeded": 90,  "requires": ["ai-oc-start"],    "x": 3050, "y": 1400 },
+    { "id": "ai-life-integrate", "tree": "ai-mastery",        "type": "notable",  "label": "Life-Dashboard-Skill","icon":"📊","desc": "Skill schreibt/aktualisiert dein Dashboard.","xpNeeded":160,"requires":["ai-skill-create","ai-memory"],"x":3550,"y":1450},
+    { "id": "ai-prompt",         "tree": "ai-mastery",        "type": "small",    "label": "Advanced Prompting","icon": "💡", "desc": "Präzise, ergebnisorientierte Prompts.","xpNeeded": 70,"requires": ["ai-oc-start"],    "x": 3250, "y": 1500 },
+    { "id": "ai-agentic",        "tree": "ai-mastery",        "type": "notable",  "label": "Agentic Workflows", "icon": "🔀", "desc": "Multi-Agent + Tools orchestrieren.","xpNeeded":180,"requires":["ai-prompt","ai-self-improve"], "x": 3700, "y": 1350 },
+    { "id": "ai-architect",      "tree": "ai-mastery",        "type": "keystone", "label": "OpenClaw Architect","icon": "🏛️", "desc": "Eigenes Setup mit mehreren Skills + Memory-Struktur, das andere kopieren wollen.","xpNeeded":500,"requires":["ai-agentic","ai-life-integrate","ai-skill-create"],"x":3900,"y":1150},
+
+    { "id": "meta-daily",        "tree": "meta",              "type": "small",    "label": "Tägliche Routine",  "icon": "☀️", "desc": "Life-Dashboard täglich benutzen.","xpNeeded": 40,  "requires": ["core"],           "x": 2100, "y": 900  },
+    { "id": "meta-weekly",       "tree": "meta",              "type": "notable",  "label": "Wochen-Review",     "icon": "📅", "desc": "Jede Woche reflektieren & planen.","xpNeeded":80,"requires":["meta-daily"],       "x": 2100, "y": 700  },
+    { "id": "meta-focus",        "tree": "meta",              "type": "small",    "label": "Deep Work",         "icon": "🎧", "desc": "20 Focus-Sessions gemacht.",      "xpNeeded": 60,  "requires": ["core"],           "x": 2400, "y": 1050 },
+    { "id": "meta-write",        "tree": "meta",              "type": "small",    "label": "Schreiben",         "icon": "✍️", "desc": "Regelmäßig Notizen/Journal.",     "xpNeeded": 50,  "requires": ["core"],           "x": 1800, "y": 1050 },
+    { "id": "meta-master",       "tree": "meta",              "type": "keystone", "label": "Life OS",           "icon": "🌟", "desc": "Dein System läuft ohne Zwang - Lifestyle.","xpNeeded":400,"requires":["meta-weekly","meta-focus","meta-write"],"x":2100,"y":500}
+  ],
+  "achievements": [
+    { "id": "first-unlock",   "title": "Erster Schritt",       "desc": "Ersten Node freigeschaltet.",                     "condition": {"unlockedCount": 2},                                          "bonusXp": 20,  "titleUnlock": null,             "hidden": false },
+    { "id": "runner",         "title": "Runner",               "desc": "Halbmarathon-Node freigeschaltet.",              "condition": {"anyOf": ["run-half"]},                                       "bonusXp": 50,  "titleUnlock": "Runner",         "hidden": false },
+    { "id": "ultra-runner",   "title": "Ultra Runner",         "desc": "Ultra-Vorbereitung freigeschaltet.",             "condition": {"anyOf": ["run-ultra"]},                                      "bonusXp": 200, "titleUnlock": "Ultra Runner",   "hidden": false },
+    { "id": "cyclist",        "title": "Roadie",               "desc": "Erste 100 km-Tour im Sack.",                     "condition": {"anyOf": ["cycle-100k"]},                                     "bonusXp": 40,  "titleUnlock": "Roadie",         "hidden": false },
+    { "id": "pushup-30d",     "title": "Push-up Machine",      "desc": "30-Tage Push-up-Challenge gemeistert.",           "condition": {"anyOf": ["str-challenge"]},                                  "bonusXp": 100, "titleUnlock": "Push-up Machine","hidden": false },
+    { "id": "premiere-mid",   "title": "Cut Confident",        "desc": "Untertitel & Overlays sicher im Griff.",          "condition": {"allOf": ["prem-subtitles","prem-overlays"]},                 "bonusXp": 30,  "titleUnlock": null,             "hidden": false },
+    { "id": "premiere-pro",   "title": "Premiere Pro",         "desc": "Premiere-Master-Keystone erreicht.",             "condition": {"anyOf": ["prem-master"]},                                    "bonusXp": 200, "titleUnlock": "Premiere Pro",   "hidden": false },
+    { "id": "ps-artist",      "title": "Retouch Artist",       "desc": "Photoshop Compositing entfaltet.",               "condition": {"anyOf": ["ps-comp"]},                                        "bonusXp": 60,  "titleUnlock": "Retouch Artist", "hidden": false },
+    { "id": "oc-first-skill", "title": "Skill Author",         "desc": "Ersten eigenen OpenClaw-Skill gebaut.",           "condition": {"anyOf": ["ai-skill-create"]},                                "bonusXp": 80,  "titleUnlock": "Skill Author",   "hidden": false },
+    { "id": "oc-architect",   "title": "OpenClaw Architect",   "desc": "Ein Setup, das andere kopieren wollen.",         "condition": {"anyOf": ["ai-architect"]},                                   "bonusXp": 250, "titleUnlock": "OpenClaw Architect","hidden": true },
+    { "id": "lvl10",          "title": "Zweistellig",          "desc": "Charakter-Level 10 erreicht.",                    "condition": {"charLvl": 10},                                               "bonusXp": 50,  "titleUnlock": null,             "hidden": false },
+    { "id": "lvl25",          "title": "Vorwärts, immer",      "desc": "Charakter-Level 25 erreicht.",                    "condition": {"charLvl": 25},                                               "bonusXp": 150, "titleUnlock": "Committed",      "hidden": false },
+    { "id": "lvl50",          "title": "Ausdauerheld",         "desc": "Charakter-Level 50 erreicht.",                    "condition": {"charLvl": 50},                                               "bonusXp": 300, "titleUnlock": "Endurance Legend","hidden": true },
+    { "id": "polymath",       "title": "Polymath",             "desc": "In 4 verschiedenen Bäumen mind. 1 Notable freigeschaltet.","condition": {"notablesAcrossTrees": 4},                          "bonusXp": 150, "titleUnlock": "Polymath",       "hidden": true },
+    { "id": "life-os",        "title": "Life OS",              "desc": "Das Meta-Keystone erreicht.",                     "condition": {"anyOf": ["meta-master"]},                                    "bonusXp": 250, "titleUnlock": "Life Architect", "hidden": true }
+  ]
+}
+</script>
+
+<script>
+(() => {
+  'use strict';
+
+  const STORAGE_KEY = 'skillTreeDashboardV1';
+  const DATA = JSON.parse(document.getElementById('tree-data').textContent);
+
+  // --- State ---
+  const defaultState = () => ({
+    unlockedNodes: DATA.nodes.filter(n => n.unlockedByDefault).map(n => n.id),
+    xp: DATA.nodes.filter(n => n.unlockedByDefault).reduce((o,n)=>{ o[n.id]=n.xpNeeded||0; return o; }, {}),
+    achievements: [],
+    title: 'Novice',
+    log: []
+  });
+  let state = load();
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return defaultState();
+      const parsed = JSON.parse(raw);
+      const d = defaultState();
+      return { ...d, ...parsed };
+    } catch { return defaultState(); }
+  }
+  function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+
+  // --- Utility ---
+  const nodeById = id => DATA.nodes.find(n => n.id === id);
+  const treeById = id => DATA.trees.find(t => t.id === id);
+  const isUnlocked = id => state.unlockedNodes.includes(id);
+  const nodeXp = id => state.xp[id] || 0;
+  const totalXp = () => Object.values(state.xp).reduce((a,b)=>a+b,0);
+  const charLevel = () => 1 + Math.floor(Math.sqrt(totalXp() / 40));
+  const canUnlock = n => !isUnlocked(n.id) && n.requires.every(isUnlocked) && nodeXp(n.id) >= (n.xpNeeded || 0);
+  const prereqsMet = n => n.requires.every(isUnlocked);
+
+  // --- Rendering: Tree ---
+  const svg = document.getElementById('tree-svg');
+  const svgContent = document.getElementById('tree-content');
+
+  function renderTree() {
+    svgContent.innerHTML = '';
+
+    // cluster titles + tree lvl labels
+    DATA.trees.forEach(t => {
+      const nodesInTree = DATA.nodes.filter(n => n.tree === t.id);
+      const treeXp = nodesInTree.reduce((s,n)=> s + (nodeXp(n.id)),0);
+      const treeLvl = 1 + Math.floor(Math.sqrt(treeXp / 20));
+      const title = document.createElementNS('http://www.w3.org/2000/svg','text');
+      title.setAttribute('class','cluster-title');
+      title.setAttribute('x', t.cx);
+      title.setAttribute('y', t.cy - 380);
+      title.textContent = t.name.toUpperCase();
+      svgContent.appendChild(title);
+
+      const lvl = document.createElementNS('http://www.w3.org/2000/svg','text');
+      lvl.setAttribute('class','cluster-lvl');
+      lvl.setAttribute('x', t.cx);
+      lvl.setAttribute('y', t.cy - 355);
+      lvl.textContent = `Lv. ${treeLvl}  ·  ${treeXp} XP`;
+      svgContent.appendChild(lvl);
+    });
+
+    // links
+    DATA.nodes.forEach(n => {
+      n.requires.forEach(reqId => {
+        const from = nodeById(reqId);
+        if (!from) return;
+        const line = document.createElementNS('http://www.w3.org/2000/svg','line');
+        line.setAttribute('x1', from.x);
+        line.setAttribute('y1', from.y);
+        line.setAttribute('x2', n.x);
+        line.setAttribute('y2', n.y);
+        const cls = ['link'];
+        if (isUnlocked(n.id) && isUnlocked(from.id)) cls.push('unlocked');
+        else if (isUnlocked(from.id)) cls.push('can-unlock');
+        line.setAttribute('class', cls.join(' '));
+        svgContent.appendChild(line);
+      });
+    });
+
+    // nodes
+    DATA.nodes.forEach(n => {
+      const t = treeById(n.tree);
+      const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+      g.setAttribute('class', ['node', n.type, isUnlocked(n.id) ? 'unlocked' : (prereqsMet(n) ? 'can-unlock' : '')].filter(Boolean).join(' '));
+      g.setAttribute('transform', `translate(${n.x},${n.y})`);
+      g.style.setProperty('--tree-color', t ? t.color : '#d4b46a');
+      const r = n.type === 'keystone' ? 40 : n.type === 'notable' ? 30 : 22;
+      const c = document.createElementNS('http://www.w3.org/2000/svg','circle');
+      c.setAttribute('class','ring');
+      c.setAttribute('r', r);
+      if (isUnlocked(n.id)) c.setAttribute('fill', t ? t.color : '#d4b46a');
+      g.appendChild(c);
+      const icon = document.createElementNS('http://www.w3.org/2000/svg','text');
+      icon.setAttribute('class','icon');
+      icon.setAttribute('y', 2);
+      icon.textContent = n.icon || '•';
+      g.appendChild(icon);
+      const lbl = document.createElementNS('http://www.w3.org/2000/svg','text');
+      lbl.setAttribute('class','lbl');
+      lbl.setAttribute('y', r + 18);
+      lbl.textContent = n.label;
+      g.appendChild(lbl);
+      g.addEventListener('click', e => { e.stopPropagation(); showNode(n.id); });
+      svgContent.appendChild(g);
+    });
+  }
+
+  // --- Sidebar ---
+  function showNode(id) {
+    const n = nodeById(id);
+    if (!n) return;
+    const t = treeById(n.tree);
+    const box = document.getElementById('sidebar-content');
+    const xp = nodeXp(n.id);
+    const need = n.xpNeeded || 0;
+    const pct = need > 0 ? Math.min(100, Math.round(xp * 100 / need)) : 100;
+    const reqsHtml = n.requires.length ? `
+      <h3>Voraussetzungen</h3>
+      <ul class="req-list">
+        ${n.requires.map(r => {
+          const rn = nodeById(r);
+          return `<li class="${isUnlocked(r) ? 'ok' : 'miss'}">${rn ? rn.label : r}</li>`;
+        }).join('')}
+      </ul>
+    ` : '';
+    const unlocks = DATA.nodes.filter(x => x.requires.includes(n.id));
+    const unlocksHtml = unlocks.length ? `
+      <h3>Schaltet frei</h3>
+      <ul class="unlocks-list">${unlocks.map(u=>`<li>${u.icon || '•'} ${u.label}</li>`).join('')}</ul>
+    ` : '';
+    box.innerHTML = `
+      <div>
+        <span class="node-type">${n.type}</span>
+        <h2>${n.icon} ${n.label}</h2>
+        <span class="node-tree" style="color:${t?t.color:'#d4b46a'}">${t ? t.name : '—'}</span>
+      </div>
+      <p class="desc">${n.desc || ''}</p>
+      <div>
+        <div class="stat-row"><span>XP-Fortschritt</span><span><b>${xp}</b> / ${need}</span></div>
+        <div class="progress-wrap"><div class="progress-bar" style="width:${pct}%"></div></div>
+      </div>
+      ${reqsHtml}
+      ${unlocksHtml}
+      <div class="actions">
+        ${isUnlocked(n.id)
+          ? `<button disabled>✓ Freigeschaltet</button>`
+          : canUnlock(n)
+            ? `<button class="primary" id="btn-unlock">✦ Freischalten</button>`
+            : prereqsMet(n)
+              ? `<button disabled>Noch ${Math.max(0, need - xp)} XP</button>`
+              : `<button disabled>Voraussetzungen fehlen</button>`
+        }
+        ${!isUnlocked(n.id) ? `
+          <div class="xp-input">
+            <input type="number" id="quick-xp" placeholder="XP hier +" min="1" value="10">
+            <button id="btn-quick-add">+ Add</button>
+          </div>` : ''}
+      </div>
+    `;
+    const bu = document.getElementById('btn-unlock');
+    if (bu) bu.onclick = () => unlockNode(n.id);
+    const qa = document.getElementById('btn-quick-add');
+    if (qa) qa.onclick = () => {
+      const amt = parseInt(document.getElementById('quick-xp').value,10);
+      if (!amt || amt <= 0) return;
+      addXp(n.id, amt, 'Quick-Add via Sidebar');
+      showNode(n.id);
+    };
+  }
+
+  // --- Actions ---
+  function addXp(nodeId, amt, note) {
+    if (!nodeById(nodeId)) return;
+    state.xp[nodeId] = (state.xp[nodeId] || 0) + amt;
+    state.log.unshift({ ts: Date.now(), nodeId, xp: amt, note: note || '' });
+    if (state.log.length > 500) state.log.pop();
+    save();
+    checkAchievements();
+    renderAll();
+    toast(`+${amt} XP für ${nodeById(nodeId).label}`);
+  }
+
+  function unlockNode(id) {
+    const n = nodeById(id);
+    if (!canUnlock(n)) return;
+    state.unlockedNodes.push(id);
+    save();
+    checkAchievements();
+    renderAll();
+    showNode(id);
+    toast(`✦ ${n.label} freigeschaltet!`);
+  }
+
+  function checkAchievements() {
+    let newOnes = 0;
+    DATA.achievements.forEach(a => {
+      if (state.achievements.includes(a.id)) return;
+      let met = false;
+      const c = a.condition;
+      if (c.unlockedCount != null) met = state.unlockedNodes.length >= c.unlockedCount;
+      else if (c.charLvl != null) met = charLevel() >= c.charLvl;
+      else if (c.anyOf) met = c.anyOf.some(n => isUnlocked(n));
+      else if (c.allOf) met = c.allOf.every(n => isUnlocked(n));
+      else if (c.notablesAcrossTrees != null) {
+        const trees = new Set();
+        DATA.nodes.filter(n => n.type === 'notable' && isUnlocked(n.id)).forEach(n => trees.add(n.tree));
+        met = trees.size >= c.notablesAcrossTrees;
+      }
+      if (met) {
+        state.achievements.push(a.id);
+        if (a.bonusXp) state.xp['core'] = (state.xp['core']||0) + a.bonusXp;
+        if (a.titleUnlock) state.title = a.titleUnlock;
+        newOnes++;
+        toast(`🏆 ${a.title}${a.bonusXp?` +${a.bonusXp} XP`:''}`);
+      }
+    });
+    if (newOnes) save();
+  }
+
+  // --- Log / Activities ---
+  function renderLogSelect() {
+    const sel = document.getElementById('log-node');
+    sel.innerHTML = '<option value="">– Node wählen –</option>' +
+      DATA.trees.map(t => {
+        const nodes = DATA.nodes.filter(n => n.tree === t.id && n.id !== 'core');
+        return `<optgroup label="${t.name}">${nodes.map(n=>`<option value="${n.id}">${n.icon} ${n.label}${isUnlocked(n.id)?' ✓':''}</option>`).join('')}</optgroup>`;
+      }).join('');
+  }
+  function renderLog() {
+    const ul = document.getElementById('log-list');
+    if (!state.log.length) { ul.innerHTML = '<li class="empty-hint">Noch keine Einträge.</li>'; return; }
+    ul.innerHTML = state.log.slice(0,50).map(e => {
+      const n = nodeById(e.nodeId);
+      const d = new Date(e.ts);
+      return `<li>
+        <span>${n?n.icon+' '+n.label:e.nodeId} ${e.note?`<i style="color:var(--text-dim)"> — ${escapeHtml(e.note)}</i>`:''}</span>
+        <span class="xp">+${e.xp} XP</span>
+        <span class="when">${d.toLocaleDateString('de-DE')} ${d.toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</span>
+      </li>`;
+    }).join('');
+  }
+  function escapeHtml(s){ return s.replace(/[<>&"']/g, c => ({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;',"'":'&#39;'})[c]); }
+
+  // --- Achievements View ---
+  function renderAchievements() {
+    const grid = document.getElementById('achievement-grid');
+    grid.innerHTML = DATA.achievements.map(a => {
+      const done = state.achievements.includes(a.id);
+      const cls = ['achievement'];
+      if (done) cls.push('done');
+      if (a.hidden && !done) cls.push('hidden');
+      return `<div class="${cls.join(' ')}">
+        <h3>${done ? '🏆 ' : ''}${a.title}</h3>
+        <p>${a.hidden && !done ? 'Versteckter Erfolg – erst nach Freischaltung sichtbar.' : a.desc}</p>
+        ${a.bonusXp?`<div class="bonus">+${a.bonusXp} XP${a.titleUnlock?` · Titel: ${a.titleUnlock}`:''}</div>`:''}
+      </div>`;
+    }).join('');
+  }
+
+  // --- Header stats ---
+  function renderHeader() {
+    document.getElementById('char-lvl').textContent = 'Lv. ' + charLevel();
+    document.getElementById('char-title').textContent = state.title || 'Novice';
+    document.getElementById('stat-xp').textContent = totalXp();
+    document.getElementById('stat-nodes').textContent = state.unlockedNodes.length + ' / ' + DATA.nodes.length;
+    document.getElementById('stat-ach').textContent = state.achievements.length + ' / ' + DATA.achievements.length;
+    document.getElementById('stat-log').textContent = state.log.length;
+  }
+
+  function renderAll() {
+    renderHeader();
+    renderTree();
+    renderLogSelect();
+    renderLog();
+    renderAchievements();
+  }
+
+  // --- Tabs ---
+  document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => {
+    document.querySelectorAll('.tab-btn').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(x=>x.classList.remove('active'));
+    b.classList.add('active');
+    document.getElementById('view-' + b.dataset.view).classList.add('active');
+  });
+
+  // --- Log form ---
+  document.getElementById('log-form').onsubmit = e => {
+    e.preventDefault();
+    const id = document.getElementById('log-node').value;
+    const xp = parseInt(document.getElementById('log-xp').value,10);
+    const note = document.getElementById('log-note').value;
+    if (!id || !xp) return;
+    addXp(id, xp, note);
+    e.target.reset();
+    document.getElementById('log-xp').value = 10;
+  };
+
+  // --- Export / Import / Reset ---
+  document.getElementById('btn-export').onclick = () => {
+    const blob = new Blob([JSON.stringify(state, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `skill-tree-${new Date().toISOString().slice(0,10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast('Exportiert.');
+  };
+  document.getElementById('btn-import').onclick = () => document.getElementById('import-file').click();
+  document.getElementById('import-file').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => {
+      try {
+        state = { ...defaultState(), ...JSON.parse(r.result) };
+        save(); renderAll(); toast('Importiert.');
+      } catch { toast('Import fehlgeschlagen.'); }
+    };
+    r.readAsText(f);
+  };
+  document.getElementById('btn-reset').onclick = () => {
+    if (!confirm('Alles zurücksetzen? Fortschritt geht verloren.')) return;
+    localStorage.removeItem(STORAGE_KEY);
+    state = defaultState();
+    save(); renderAll(); toast('Zurückgesetzt.');
+  };
+
+  // --- Pan & Zoom ---
+  let vb = { x: 0, y: 0, w: 4200, h: 2600 };
+  let dragging = false, dragStart = null;
+  function updateVb() { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+
+  svg.addEventListener('mousedown', e => {
+    dragging = true; dragStart = { x: e.clientX, y: e.clientY, vbx: vb.x, vby: vb.y };
+    svg.classList.add('dragging');
+  });
+  window.addEventListener('mouseup', () => { dragging = false; svg.classList.remove('dragging'); });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const rect = svg.getBoundingClientRect();
+    const scale = vb.w / rect.width;
+    vb.x = dragStart.vbx - (e.clientX - dragStart.x) * scale;
+    vb.y = dragStart.vby - (e.clientY - dragStart.y) * scale;
+    updateVb();
+  });
+  svg.addEventListener('wheel', e => {
+    e.preventDefault();
+    const factor = e.deltaY > 0 ? 1.15 : 0.87;
+    const rect = svg.getBoundingClientRect();
+    const mx = vb.x + ((e.clientX - rect.left) / rect.width) * vb.w;
+    const my = vb.y + ((e.clientY - rect.top) / rect.height) * vb.h;
+    vb.w *= factor; vb.h *= factor;
+    vb.w = Math.max(500, Math.min(8000, vb.w));
+    vb.h = Math.max(300, Math.min(5000, vb.h));
+    vb.x = mx - ((e.clientX - rect.left) / rect.width) * vb.w;
+    vb.y = my - ((e.clientY - rect.top) / rect.height) * vb.h;
+    updateVb();
+  }, { passive: false });
+  document.getElementById('zoom-in').onclick = () => { vb.w *= 0.85; vb.h *= 0.85; updateVb(); };
+  document.getElementById('zoom-out').onclick = () => { vb.w *= 1.15; vb.h *= 1.15; updateVb(); };
+  document.getElementById('zoom-reset').onclick = () => { vb = { x: 0, y: 0, w: 4200, h: 2600 }; updateVb(); };
+
+  // --- Toast ---
+  let toastTimer;
+  function toast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2500);
+  }
+
+  // --- Init ---
+  checkAchievements();
+  renderAll();
+})();
+</script>
+</body>
+</html>
